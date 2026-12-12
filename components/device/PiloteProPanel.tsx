@@ -163,8 +163,9 @@ export function PiloteProPanel({ device, pendingMode, onModeChange, productType 
       {/* ── Mode tab ── */}
       {tab === 'mode' && (
         <div className="space-y-3">
-          {/* The Pilote Pro has no fil-pilote/thermostat setting: it always regulates with its
-              probe and translates the selected mode into a fil-pilote order (cur_signal). */}
+          {/* The Pilote Pro has two operating ways (Fil Pilote / Température), but no datapoint
+              in the product schema or the Heatzy API doc exposes which one is active, so the
+              former local-only toggle was removed. cur_signal shows the order actually sent. */}
           <ModeSelector
             current={pendingMode ?? device.currentMode}
             onChange={onModeChange}
