@@ -11,9 +11,10 @@ interface Props {
   refreshKey: number;
   onModeUpdate: (did: string, mode: HeatzyMode) => void;
   onNameUpdate: (did: string, name: string) => void;
+  onOnlineUpdate?: (did: string, isOnline: boolean) => void;
 }
 
-export function DeviceGrid({ devices, loading, error, refreshKey, onModeUpdate, onNameUpdate }: Props) {
+export function DeviceGrid({ devices, loading, error, refreshKey, onModeUpdate, onNameUpdate, onOnlineUpdate }: Props) {
   if (loading) {
     return (
       <div className="flex items-center justify-center h-40 gap-3 text-gray-500">
@@ -51,6 +52,7 @@ export function DeviceGrid({ devices, loading, error, refreshKey, onModeUpdate, 
           refreshKey={refreshKey}
           onModeUpdate={onModeUpdate}
           onNameUpdate={onNameUpdate}
+          onOnlineUpdate={onOnlineUpdate}
         />
       ))}
     </div>

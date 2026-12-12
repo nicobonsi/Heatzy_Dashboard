@@ -45,10 +45,13 @@ function extractProAttrs(attr: Record<string, unknown>): PiloteProAttrs | undefi
 export function useDeviceStatus(
   did: string,
   onStatusUpdate: (update: DeviceStatusUpdate) => void,
-  intervalMs = 30000
+  intervalMs = 30000,
+  onOnlineChange?: (online: boolean) => void,
 ) {
   const callbackRef = useRef(onStatusUpdate);
   callbackRef.current = onStatusUpdate;
+  const onlineRef = useRef(onOnlineChange);
+  onlineRef.current = onOnlineChange;
 
   const fetchStatus = useCallback(async () => {
     try {
@@ -115,6 +118,10 @@ export function useDeviceStatus(
           _source: 'ws',
         });
       }
+    }, (online) => {
+      // s2c_online_status: the cloud tells us the device connected/disconnected.
+      // Without this, the badge stayed frozen at whatever /app/bindings said at page load.
+      onlineRef.current?.(online);
     });
     return unsubscribe;
   }, [did]);

@@ -106,6 +106,9 @@ export function DeviceCard({ device, refreshKey, onModeUpdate, onNameUpdate, onO
 
   // ── Online + schedule modal ───────────────────────────────────────────────
   const [isOnline, setIsOnline]         = useState(device.isOnline);
+  // Keep the badge in sync when the parent re-reads /app/bindings (manual refresh
+  // or the periodic online-status poll). useState only reads its initial value once.
+  useEffect(() => { setIsOnline(device.isOnline); }, [device.isOnline]);
   const [showSchedule, setShowSchedule] = useState<null | 'primary' | 'alt'>(null);
   const { showToast } = useToast();
 
@@ -181,7 +184,12 @@ export function DeviceCard({ device, refreshKey, onModeUpdate, onNameUpdate, onO
     [device.did, onModeUpdate, onOnlineUpdate, setActivePlan]
   );
 
-  useDeviceStatus(device.did, handleStatusUpdate, 10_000);
+  const handleOnlineChange = useCallback((online: boolean) => {
+    setIsOnline(online);
+    onOnlineUpdate?.(device.did, online);
+  }, [device.did, onOnlineUpdate]);
+
+  useDeviceStatus(device.did, handleStatusUpdate, 10_000, handleOnlineChange);
 
   const handleModeChange = useCallback(async (mode: HeatzyMode) => {
     if (!isOnline) {

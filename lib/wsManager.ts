@@ -28,6 +28,18 @@ class GizwitsWebSocketManager {
   private reconnectTimer:  ReturnType<typeof setTimeout>   | null = null;
   private destroyed        = false;
   private loggedIn         = false;
+  private rawListeners     = new Set<(msg: { cmd: string; data?: unknown }) => void>();
+
+  /** Diagnostics: receive every frame the server sends (and connection events). */
+  addRawListener(fn: (msg: { cmd: string; data?: unknown }) => void): () => void {
+    this.rawListeners.add(fn);
+    this.ensureConnected();
+    return () => { this.rawListeners.delete(fn); };
+  }
+
+  private emitRaw(msg: { cmd: string; data?: unknown }) {
+    this.rawListeners.forEach((fn) => { try { fn(msg); } catch { /* ignore */ } });
+  }
 
   /**
    * Subscribe to real-time updates for one device.
@@ -71,6 +83,7 @@ class GizwitsWebSocketManager {
     this.ws = ws;
 
     ws.onopen = () => {
+      this.emitRaw({ cmd: '_socket_open' });
       // 1. Send login immediately
       ws.send(JSON.stringify({
         cmd:  'login_req',
@@ -98,6 +111,7 @@ class GizwitsWebSocketManager {
           cmd:   string;
           data?: Record<string, unknown>;
         };
+        this.emitRaw(msg);
 
         switch (msg.cmd) {
           // ── Login confirmed ──────────────────────────────────────────
@@ -151,7 +165,8 @@ class GizwitsWebSocketManager {
       }
     };
 
-    ws.onclose = () => {
+    ws.onclose = (ev) => {
+      this.emitRaw({ cmd: '_socket_closed', data: { code: ev.code, reason: ev.reason } });
       this.loggedIn = false;
       this.clearHeartbeat();
       if (!this.destroyed) {
@@ -181,6 +196,12 @@ class GizwitsWebSocketManager {
     for (const d of dids) {
       this.ws!.send(JSON.stringify({ cmd: 'c2s_read', data: { did: d } }));
     }
+  }
+
+  /** Diagnostics: ask for one device's state even if no card subscribed to it. */
+  requestReadDid(did: string) {
+    if (!this.loggedIn || this.ws?.readyState !== WebSocket.OPEN) return;
+    this.ws.send(JSON.stringify({ cmd: 'c2s_read', data: { did } }));
   }
 
   destroy() {

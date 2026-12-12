@@ -90,6 +90,14 @@ export const api = {
       getToken()
     ),
 
+  /** Diagnostics only: raw bindings, optionally including disabled ones. */
+  getBindingsRaw: (showDisabled: boolean) =>
+    gizwitsFetch<{ devices?: Record<string, unknown>[] }>(
+      `/app/bindings?limit=100&skip=0${showDisabled ? '&show_disabled=1' : ''}`,
+      {},
+      getToken()
+    ),
+
   renameDevice: (did: string, name: string) =>
     gizwitsFetch<Record<string, never>>(
       `/app/bindings/${did}`,

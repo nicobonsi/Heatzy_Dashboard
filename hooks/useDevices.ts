@@ -14,7 +14,8 @@ function mapDevice(
   const localName = getDeviceNameOverride(raw.did);
   return {
     did: raw.did,
-    name: localName ?? raw.dev_alias ?? raw.mac,
+    // dev_alias is "" (not null) for unnamed devices, so ?? never fell back to the MAC
+    name: localName || raw.dev_alias || raw.mac.toUpperCase(),
     mac: raw.mac,
     isOnline: raw.is_online,
     currentMode,
@@ -106,6 +107,41 @@ export function useDevices() {
     fetchDevices();
   }, [fetchDevices]);
 
+  /** Re-read is_online from /app/bindings without the loading spinner (which
+   *  would unmount every card). Backstop for missed WebSocket online events. */
+  const refreshOnline = useCallback(async () => {
+    try {
+      const data = await api.getDevices();
+      const online = new Map((data.devices ?? []).map((d) => [d.did, d.is_online]));
+      setDevices((prev) => {
+        let changed = false;
+        const next = prev.map((d) => {
+          const o = online.get(d.did);
+          if (o === undefined || o === d.isOnline) return d;
+          changed = true;
+          return { ...d, isOnline: o };
+        });
+        return changed ? next : prev;
+      });
+    } catch {
+      // ignore — next tick will retry
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const id = setInterval(() => {
+      if (document.visibilityState !== 'hidden') refreshOnline();
+    }, 60_000);
+    const onVis = () => { if (document.visibilityState === 'visible') refreshOnline(); };
+    document.addEventListener('visibilitychange', onVis);
+    return () => { clearInterval(id); document.removeEventListener('visibilitychange', onVis); };
+  }, [refreshOnline]);
+
+  const updateDeviceOnline = useCallback((did: string, isOnline: boolean) => {
+    setDevices((prev) => prev.map((d) => (d.did === did && d.isOnline !== isOnline ? { ...d, isOnline } : d)));
+  }, []);
+
   const updateDeviceMode = useCallback((did: string, mode: HeatzyMode) => {
     setDevices((prev) =>
       prev.map((d) => (d.did === did ? { ...d, currentMode: mode } : d))
@@ -135,5 +171,5 @@ export function useDevices() {
     );
   }, []);
 
-  return { devices, loading, error, fetchDevices, updateDeviceMode, updateDeviceName, updateDeviceStatus, updateDeviceTimerSwitch };
+  return { devices, loading, error, fetchDevices, refreshOnline, updateDeviceOnline, updateDeviceMode, updateDeviceName, updateDeviceStatus, updateDeviceTimerSwitch };
 }

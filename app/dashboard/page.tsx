@@ -10,7 +10,7 @@ import { updateZone } from '@/lib/zones';
 import { wsManager } from '@/lib/wsManager';
 
 export default function DashboardPage() {
-  const { devices, loading, error, fetchDevices, updateDeviceMode, updateDeviceName } =
+  const { devices, loading, error, fetchDevices, updateDeviceMode, updateDeviceName, updateDeviceOnline } =
     useDevices();
   const { zones, addZone, renameZone, removeZone, setZoneDevices, setZoneSchedule } = useZones();
   const [refreshed, setRefreshed] = useState(false);
@@ -59,6 +59,7 @@ export default function DashboardPage() {
           refreshKey={refreshKey}
           onModeUpdate={updateDeviceMode}
           onNameUpdate={updateDeviceName}
+          onOnlineUpdate={updateDeviceOnline}
         />
       </section>
 
