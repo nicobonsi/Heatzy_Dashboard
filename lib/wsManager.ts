@@ -115,6 +115,10 @@ class GizwitsWebSocketManager {
 
         switch (msg.cmd) {
           // ── Login confirmed ──────────────────────────────────────────
+          // The server answers 'login_res' (observed); older docs say 's2c_login_res'.
+          // Matching only the latter meant loggedIn never became true, so no
+          // c2s_read was ever sent and devices only appeared when they changed.
+          case 'login_res':
           case 's2c_login_res': {
             if ((msg.data as { success?: boolean })?.success) {
               this.loggedIn = true;

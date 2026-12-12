@@ -19,6 +19,7 @@ export interface GizwitsDevice {
   mac: string;
   is_online: boolean;
   role: string;
+  is_sandbox?: boolean;  // development devices on eustage.gizwits.com; hidden by the mobile app
 }
 
 export interface GizwitsBindingsResponse {
@@ -84,11 +85,19 @@ export interface Device {
 }
 
 // Product type classification
+// Product keys observed on real devices (diagnostics, Dec 2026)
+const PRODUCT_KEYS: Record<string, ProductType> = {
+  '46409c7f29d4411c85a3a46e5ee3703e': 'pilote',      // Pilote_Soc_C3
+  'a77a929fcf0d4631bc4f669080376891': 'pilote-pro',  // Pilote_Pro
+};
+
 export type ProductType = 'pilote' | 'pilote-pro' | 'glow' | 'shine';
 
 export function getProductType(
   device: Pick<Device, 'productName' | 'productKey'>
 ): ProductType {
+  const byKey = PRODUCT_KEYS[device.productKey];
+  if (byKey) return byKey;
   const name = (device.productName ?? '').toLowerCase();
   if (name.includes('pro'))   return 'pilote-pro';
   if (name.includes('glow'))  return 'glow';

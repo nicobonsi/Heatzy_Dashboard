@@ -15,6 +15,13 @@ export interface DeviceStatusUpdate {
   _source?: 'ws';
 }
 
+/** WebSocket frames send switches as true/false, REST as 1/0. Normalise to 1/0. */
+function normalise(attr: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(attr)) out[k] = typeof v === 'boolean' ? (v ? 1 : 0) : v;
+  return out;
+}
+
 function extractProAttrs(attr: Record<string, unknown>): PiloteProAttrs | undefined {
   // Return proAttrs for any device that exposes advanced attributes
   const hasPro =
@@ -56,7 +63,7 @@ export function useDeviceStatus(
   const fetchStatus = useCallback(async () => {
     try {
       const data = await api.getDeviceStatus(did);
-      const attr = (data.attr ?? {}) as Record<string, unknown>;
+      const attr = normalise((data.attr ?? {}) as Record<string, unknown>);
       const mode = attr.mode as HeatzyMode | undefined;
       const timerSwitch = attr.timer_switch as 0 | 1 | undefined;
       // is_online is not returned by /app/devdata — only include it if present
@@ -107,7 +114,8 @@ export function useDeviceStatus(
 
   // WebSocket: real-time push updates — tagged as 'ws' so DeviceCard can trust them unconditionally
   useEffect(() => {
-    const unsubscribe = wsManager?.subscribe(did, (attr) => {
+    const unsubscribe = wsManager?.subscribe(did, (rawAttr) => {
+      const attr = normalise(rawAttr);
       const mode = attr.mode as HeatzyMode | undefined;
       const timerSwitch = attr.timer_switch as 0 | 1 | undefined;
       if (mode) {

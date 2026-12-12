@@ -98,6 +98,14 @@ export const api = {
       getToken()
     ),
 
+  /** Diagnostics only: the product's data-point schema (names, types, enums, ranges). */
+  getDatapoints: (productKey: string) =>
+    gizwitsFetch<Record<string, unknown>>(
+      `/app/datapoint?product_key=${encodeURIComponent(productKey)}`,
+      {},
+      getToken()
+    ),
+
   renameDevice: (did: string, name: string) =>
     gizwitsFetch<Record<string, never>>(
       `/app/bindings/${did}`,

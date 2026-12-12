@@ -26,6 +26,13 @@ function mapDevice(
   };
 }
 
+/** WebSocket frames send switches as true/false, REST as 1/0. Normalise to 1/0. */
+function normalise(attr: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(attr)) out[k] = typeof v === 'boolean' ? (v ? 1 : 0) : v;
+  return out;
+}
+
 function extractAttrs(attr: Record<string, unknown>): {
   mode: HeatzyMode | null;
   proAttrs: PiloteProAttrs | undefined;
@@ -69,7 +76,9 @@ export function useDevices() {
     setError(null);
     try {
       const data = await api.getDevices();
-      const raw = data.devices ?? [];
+      // Sandbox devices (e.g. Boiler_ble prototypes on eustage) are not shown by the
+      // mobile app and never report to the production cloud — hide them here too.
+      const raw = (data.devices ?? []).filter((d) => !d.is_sandbox);
 
       // Fetch all device statuses in parallel
       const statuses = await Promise.allSettled(
@@ -87,7 +96,7 @@ export function useDevices() {
           let timerSwitch = existing?.timerSwitch;
           if (result.status === 'fulfilled') {
             const attr = (result.value.attr ?? {}) as Record<string, unknown>;
-            const extracted = extractAttrs(attr);
+            const extracted = extractAttrs(normalise(attr));
             if (extracted.mode) currentMode = extracted.mode;
             if (extracted.proAttrs) proAttrs = extracted.proAttrs;
             if (extracted.timerSwitch !== undefined) timerSwitch = extracted.timerSwitch;

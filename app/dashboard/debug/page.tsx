@@ -45,6 +45,7 @@ export default function DebugPage() {
   const [loading, setLoading] = useState(false);
   const [events, setEvents] = useState<WsEvent[]>([]);
   const [copied, setCopied] = useState(false);
+  const [datapoints, setDatapoints] = useState<Record<string, unknown>>({});
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -54,6 +55,13 @@ export default function DebugPage() {
       const defIds = new Set((def.devices ?? []).map((d) => d.did as string));
       const list = all.devices ?? def.devices ?? [];
       const latest = await Promise.allSettled(list.map((d) => api.getDeviceStatus(d.did as string)));
+      const keys = Array.from(new Set(list.map((d) => d.product_key as string).filter(Boolean)));
+      const dps = await Promise.allSettled(keys.map((k) => api.getDatapoints(k)));
+      setDatapoints(Object.fromEntries(keys.map((k, i) => {
+        const r = dps[i];
+        return [k, r.status === 'fulfilled' ? r.value
+          : { error: r.reason instanceof Error ? r.reason.message : String(r.reason) }];
+      })));
       setRows(list.map((b, i) => {
         const r = latest[i];
         return {
@@ -91,6 +99,7 @@ export default function DebugPage() {
     generated_at: new Date().toISOString(),
     user_agent: typeof navigator !== 'undefined' ? navigator.userAgent : '',
     devices: rows,
+    datapoints,
     ws_events: events.slice(0, 100),
   }), null, 2);
 
