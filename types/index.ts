@@ -48,7 +48,10 @@ export interface PiloteProAttrs {
   temp_set_step?: 'off' | 'on'; // datapoint: off = 1 °C step, on = 0.5 °C step
   cur_mode?: HeatzyMode;   // effective mode (read-only)
   cur_signal?: HeatzyMode; // fil-pilote order currently sent to the heater (read-only)
-  heating_state?: 0 | 1;   // regulation is calling for heat (read-only; 'Heating_state' on the wire)
+  heating_state?: 0 | 1;
+  // Operating way, stored by the iOS app in the doc-"obsolete" boost_time datapoint.
+  // Verified on device 2026-12-12: 1 = Fil Pilote, 0 = Température (thermostat).
+  regulation?: 'filpilote' | 'thermostat';   // regulation is calling for heat (read-only; 'Heating_state' on the wire)
 }
 
 // Derogation / override modes

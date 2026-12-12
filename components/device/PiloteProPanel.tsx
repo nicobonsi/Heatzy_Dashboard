@@ -92,6 +92,28 @@ export function PiloteProPanel({ device, pendingMode, onModeChange, productType 
     }
   }, [device.did, lockEnabled, showToast]);
 
+  // ── Regulation (Fil Pilote / Température) ─────────────────────────────────
+  const [regulation, setRegulation] = useState(device.proAttrs?.regulation);
+  const [savingRegulation, setSavingRegulation] = useState(false);
+  useEffect(() => {
+    if (!savingRegulation && pa?.regulation) setRegulation(pa.regulation);
+  }, [pa?.regulation]); // eslint-disable-line react-hooks/exhaustive-deps
+  const handleSetRegulation = useCallback(async (next: 'filpilote' | 'thermostat') => {
+    if (next === regulation) return;
+    setSavingRegulation(true);
+    const previous = regulation;
+    setRegulation(next);
+    try {
+      await api.controlDevice(device.did, { attrs: { boost_time: next === 'filpilote' ? 1 : 0 } });
+      showToast('success', next === 'filpilote' ? 'Régulation : Fil pilote' : 'Régulation : Température');
+    } catch {
+      setRegulation(previous);
+      showToast('error', 'Erreur lors du changement de régulation');
+    } finally {
+      setSavingRegulation(false);
+    }
+  }, [device.did, regulation, showToast]);
+
   // ── Calibration & step ────────────────────────────────────────────────────
   const handleSaveOffset = useCallback(async () => {
     setSavingOffset(true);
@@ -163,9 +185,31 @@ export function PiloteProPanel({ device, pendingMode, onModeChange, productType 
       {/* ── Mode tab ── */}
       {tab === 'mode' && (
         <div className="space-y-3">
-          {/* The Pilote Pro has two operating ways (Fil Pilote / Température), but no datapoint
-              in the product schema or the Heatzy API doc exposes which one is active, so the
-              former local-only toggle was removed. cur_signal shows the order actually sent. */}
+          {/* Operating way, stored in boost_time: 1 = Fil Pilote, 0 = Température. */}
+          <div className="flex items-center gap-2 p-2 bg-gray-50 rounded-lg">
+            <span className="text-xs text-gray-500 mr-1">Régulation :</span>
+            {(['filpilote', 'thermostat'] as const).map((r) => (
+              <button
+                key={r}
+                onClick={() => handleSetRegulation(r)}
+                disabled={savingRegulation || regulation === undefined}
+                className={`flex-1 text-xs py-1.5 rounded font-medium transition-colors disabled:opacity-50 ${
+                  regulation === r
+                    ? 'bg-white shadow text-gray-800 border border-gray-200'
+                    : 'text-gray-400 hover:text-gray-600'
+                }`}
+              >
+                {r === 'filpilote' ? 'Fil pilote' : 'Température'}
+              </button>
+            ))}
+          </div>
+          <p className="text-xs text-gray-500">
+            {regulation === 'filpilote'
+              ? 'Envoie directement au radiateur l’ordre sélectionné.'
+              : regulation === 'thermostat'
+                ? 'La sonde régule la température vers la consigne du mode sélectionné.'
+                : 'Mode de régulation inconnu (en attente des données de l’appareil).'}
+          </p>
           <ModeSelector
             current={pendingMode ?? device.currentMode}
             onChange={onModeChange}

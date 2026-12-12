@@ -43,6 +43,11 @@ export function parseAttrs(raw: Record<string, unknown>): {
     cur_mode:      attr.cur_mode      as HeatzyMode | undefined,
     cur_signal:    attr.cur_signal    as HeatzyMode | undefined,
     heating_state: attr.Heating_state as 0 | 1 | undefined,
+    // Pilote Pro operating way, stored in boost_time (doc says "obsolète"; verified on device
+    // 2026-12-12): 1 = Fil Pilote, 0 = Température. Only Pros report Heating_state.
+    regulation: attr.Heating_state === undefined || attr.boost_time === undefined
+      ? undefined
+      : attr.boost_time === 1 ? 'filpilote' : 'thermostat',
   };
   return { mode, timerSwitch, proAttrs };
 }
