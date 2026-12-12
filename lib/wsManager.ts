@@ -140,6 +140,12 @@ class GizwitsWebSocketManager {
             if (did && attrs) {
               this.subs.get(did)?.forEach((s) => s.onAttrs(attrs));
             }
+            // HeatzyLabs/documentation-produits api-websocket: a s2c_noti carrying req_sn
+            // must be acknowledged with c2s_ack { res_sn, did }.
+            const reqSn = (msg as { req_sn?: number }).req_sn;
+            if (did && reqSn !== undefined) {
+              ws.send(JSON.stringify({ cmd: 'c2s_ack', res_sn: reqSn, did }));
+            }
             break;
           }
 
