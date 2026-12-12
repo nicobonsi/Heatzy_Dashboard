@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, useCallback } from 'react';
-import { Device, HeatzyMode, PiloteProControlMode, DerogationMode, ProductType } from '@/types';
+import { useState, useCallback, useEffect } from 'react';
+import { Device, HeatzyMode, DerogationMode, ProductType } from '@/types';
 import { ModeSelector } from './ModeSelector';
 import { PiloteProTemperature } from './PiloteProTemperature';
 import { PiloteProPresence } from './PiloteProPresence';
@@ -23,9 +23,12 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'presence',    label: 'Présence',     icon: '👤' },
 ];
 
+const SIGNAL_LABEL: Record<string, string> = {
+  cft: 'Confort', cft1: 'Confort -1', cft2: 'Confort -2', eco: 'Éco', fro: 'Hors gel', stop: 'Arrêt',
+};
+
 export function PiloteProPanel({ device, pendingMode, onModeChange, productType }: Props) {
   const [tab, setTab]                         = useState<Tab>('mode');
-  const [controlMode, setControlMode]         = useState<PiloteProControlMode>('filpilote');
   const [windowEnabled, setWindowEnabled]     = useState<boolean>(
     device.proAttrs?.window_switch === 1
   );
@@ -34,13 +37,21 @@ export function PiloteProPanel({ device, pendingMode, onModeChange, productType 
   );
   const [togglingWindow, setTogglingWindow]   = useState(false);
   const [togglingLock, setTogglingLock]       = useState(false);
-  const [tempOffset, setTempOffset]           = useState<number>(device.proAttrs?.temp_offset ?? 0);
-  const [tempStep, setTempStep]               = useState<number>(device.proAttrs?.temp_step ?? 10);
+  // com_temp: 0..100 with 50 = no correction; offset shown in tenths of °C (-50..+50 = ±5 °C)
+  const [tempOffset, setTempOffset]           = useState<number>((device.proAttrs?.com_temp ?? 50) - 50);
+  const [tempStep, setTempStep]               = useState<'off' | 'on'>(device.proAttrs?.temp_set_step ?? 'off');
   const [savingOffset, setSavingOffset]       = useState(false);
-  const [ecoResponsible, setEcoResponsible]   = useState<boolean>(
-    device.proAttrs?.eco_responsible === 1
-  );
-  const [togglingEco, setTogglingEco]         = useState(false);
+
+  // Follow the device when it reports changes (WebSocket push, another app),
+  // except while a toggle of ours is in flight.
+  const pa = device.proAttrs;
+  useEffect(() => { if (!togglingWindow && pa?.window_switch !== undefined) setWindowEnabled(pa.window_switch === 1); },
+    [pa?.window_switch]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!togglingLock && pa?.lock_switch !== undefined) setLockEnabled(pa.lock_switch === 1); },
+    [pa?.lock_switch]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!savingOffset && pa?.com_temp !== undefined) setTempOffset(pa.com_temp - 50); },
+    [pa?.com_temp]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (pa?.temp_set_step) setTempStep(pa.temp_set_step); }, [pa?.temp_set_step]);
   const { showToast } = useToast();
 
   const proAttrs = device.proAttrs ?? {};
@@ -81,26 +92,11 @@ export function PiloteProPanel({ device, pendingMode, onModeChange, productType 
     }
   }, [device.did, lockEnabled, showToast]);
 
-  // ── Eco-responsible (Pilote Pro only) ────────────────────────────────────
-  const handleToggleEco = useCallback(async () => {
-    const next = ecoResponsible ? 0 : 1;
-    setTogglingEco(true);
-    try {
-      await api.controlDevice(device.did, { attrs: { eco_responsible: next } });
-      setEcoResponsible(next === 1);
-      showToast('success', next ? 'Mode éco-responsable activé' : 'Mode éco-responsable désactivé');
-    } catch {
-      showToast('error', 'Erreur lors du changement');
-    } finally {
-      setTogglingEco(false);
-    }
-  }, [device.did, ecoResponsible, showToast]);
-
   // ── Calibration & step ────────────────────────────────────────────────────
   const handleSaveOffset = useCallback(async () => {
     setSavingOffset(true);
     try {
-      await api.controlDevice(device.did, { attrs: { temp_offset: tempOffset } });
+      await api.controlDevice(device.did, { attrs: { com_temp: tempOffset + 50 } });
       showToast('success', 'Étalonnage enregistré');
     } catch {
       showToast('error', "Erreur lors de l'enregistrement");
@@ -109,11 +105,12 @@ export function PiloteProPanel({ device, pendingMode, onModeChange, productType 
     }
   }, [device.did, tempOffset, showToast]);
 
-  const handleSaveStep = useCallback(async (step: number) => {
+  const handleSaveStep = useCallback(async (step: 'off' | 'on') => {
     setTempStep(step);
     try {
-      await api.controlDevice(device.did, { attrs: { temp_step: step } });
-      showToast('success', `Pas réglé sur ${step === 5 ? '0.5' : '1'}°C`);
+      // datapoint temp_set_step: 'off' = 1 °C, 'on' = 0.5 °C
+      await api.controlDevice(device.did, { attrs: { temp_set_step: step } });
+      showToast('success', `Pas réglé sur ${step === 'on' ? '0.5' : '1'}°C`);
     } catch {
       showToast('error', 'Erreur lors du changement');
     }
@@ -166,68 +163,32 @@ export function PiloteProPanel({ device, pendingMode, onModeChange, productType 
       {/* ── Mode tab ── */}
       {tab === 'mode' && (
         <div className="space-y-3">
-          {/* Control mode toggle */}
-          <div className="flex items-center gap-2 p-2 bg-gray-50 rounded-lg">
-            <span className="text-xs text-gray-500 mr-1">Régulation :</span>
-            <button
-              onClick={() => setControlMode('filpilote')}
-              className={`flex-1 text-xs py-1.5 rounded font-medium transition-colors ${
-                controlMode === 'filpilote'
-                  ? 'bg-white shadow text-gray-800 border border-gray-200'
-                  : 'text-gray-400 hover:text-gray-600'
-              }`}
-            >
-              Fil pilote
-            </button>
-            <button
-              onClick={() => setControlMode('thermostat')}
-              className={`flex-1 text-xs py-1.5 rounded font-medium transition-colors ${
-                controlMode === 'thermostat'
-                  ? 'bg-white shadow text-gray-800 border border-gray-200'
-                  : 'text-gray-400 hover:text-gray-600'
-              }`}
-            >
-              Thermostat
-            </button>
-          </div>
-
-          {controlMode === 'filpilote' ? (
-            <>
-              <p className="text-xs text-gray-500">
-                Envoie directement le signal fil pilote au radiateur.
-              </p>
-              <ModeSelector
-                current={pendingMode ?? device.currentMode}
-                onChange={onModeChange}
-                disabled={!!pendingMode}
-              />
-            </>
-          ) : (
-            <>
-              <p className="text-xs text-gray-500">
-                La sonde interne régule la température vers la consigne du mode actif.
-                Activez le mode Confort ou Éco pour déclencher la régulation.
-              </p>
-              {/* Mode still selects which setpoint is active */}
-              <ModeSelector
-                current={pendingMode ?? device.currentMode}
-                onChange={onModeChange}
-                disabled={!!pendingMode}
-              />
-              {(proAttrs.cft_temp !== undefined || proAttrs.cur_temp !== undefined) && (
-                <div className="mt-2 p-2 bg-indigo-50 rounded-lg text-xs text-indigo-700 space-y-1">
-                  {proAttrs.cur_temp !== undefined && (
-                    <p>🌡 Temp. actuelle : <strong>{(proAttrs.cur_temp / 10).toFixed(1)} °C</strong></p>
+          {/* The Pilote Pro has no fil-pilote/thermostat setting: it always regulates with its
+              probe and translates the selected mode into a fil-pilote order (cur_signal). */}
+          <ModeSelector
+            current={pendingMode ?? device.currentMode}
+            onChange={onModeChange}
+            disabled={!!pendingMode}
+          />
+          {(proAttrs.cur_signal !== undefined || proAttrs.cft_temp !== undefined) && (
+            <div className="p-2 bg-indigo-50 rounded-lg text-xs text-indigo-700 space-y-1">
+              {proAttrs.cur_signal !== undefined && (
+                <p>
+                  📡 Ordre envoyé au radiateur : <strong>{SIGNAL_LABEL[proAttrs.cur_signal] ?? proAttrs.cur_signal}</strong>
+                  {proAttrs.heating_state !== undefined && (
+                    <> · {proAttrs.heating_state === 1 ? '🔥 chauffe' : 'ne chauffe pas'}</>
                   )}
-                  {proAttrs.cft_temp !== undefined && (
-                    <p>🎯 Consigne Confort : <strong>{(proAttrs.cft_temp / 10).toFixed(1)} °C</strong></p>
-                  )}
-                  {proAttrs.eco_temp !== undefined && (
-                    <p>🎯 Consigne Éco : <strong>{(proAttrs.eco_temp / 10).toFixed(1)} °C</strong></p>
-                  )}
-                </div>
+                </p>
               )}
-            </>
+              {proAttrs.cur_mode !== undefined && proAttrs.cur_mode !== device.currentMode && (
+                <p>⚙️ Mode effectif : <strong>{SIGNAL_LABEL[proAttrs.cur_mode] ?? proAttrs.cur_mode}</strong></p>
+              )}
+              {proAttrs.cft_temp !== undefined && (
+                <p>🎯 Consignes : Confort <strong>{(proAttrs.cft_temp / 10).toFixed(1)} °C</strong>
+                  {proAttrs.eco_temp !== undefined && <> · Éco <strong>{(proAttrs.eco_temp / 10).toFixed(1)} °C</strong></>}
+                </p>
+              )}
+            </div>
           )}
 
           {/* Window detection toggle */}
@@ -272,28 +233,6 @@ export function PiloteProPanel({ device, pendingMode, onModeChange, productType 
             </button>
           </div>
 
-          {/* Eco-responsible (Pilote Pro only) */}
-          {productType === 'pilote-pro' && (
-            <div className="flex items-center justify-between pt-1 border-t border-gray-100">
-              <div>
-                <p className="text-xs font-medium text-gray-700">🌿 Mode éco-responsable</p>
-                <p className="text-xs text-gray-400">Limite le Confort à 21°C (recommandation ADEME)</p>
-              </div>
-              <button
-                onClick={handleToggleEco}
-                disabled={togglingEco}
-                className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors focus:outline-none ${
-                  ecoResponsible ? 'bg-emerald-500' : 'bg-gray-300'
-                } disabled:opacity-50`}
-              >
-                <span
-                  className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
-                    ecoResponsible ? 'translate-x-4.5' : 'translate-x-0.5'
-                  }`}
-                />
-              </button>
-            </div>
-          )}
         </div>
       )}
 
@@ -349,7 +288,7 @@ export function PiloteProPanel({ device, pendingMode, onModeChange, productType 
                 <p className="text-xs text-gray-400">Incrément des boutons +/-</p>
               </div>
               <div className="flex gap-1">
-                {([{ val: 5, label: '0.5°C' }, { val: 10, label: '1°C' }]).map(({ val, label }) => (
+                {([{ val: 'on' as const, label: '0.5°C' }, { val: 'off' as const, label: '1°C' }]).map(({ val, label }) => (
                   <button
                     key={val}
                     onClick={() => handleSaveStep(val)}

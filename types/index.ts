@@ -35,18 +35,20 @@ export interface GizwitsDeviceStatusResponse {
 // --- Pilote Pro API attributes (all optional — only present on Pro devices) ---
 // Temperatures are stored as integer × 10 (TEMPERATURE_SCALE=10), e.g. 200 = 20.0 °C
 export interface PiloteProAttrs {
-  cur_temp?: number;       // current room temperature × 10
-  cur_humi?: number;       // current humidity %
+  cur_temp?: number;       // current room temperature × 10 (read-only)
+  cur_humi?: number;       // current humidity % (read-only)
   cft_temp?: number;       // comfort setpoint × 10
   eco_temp?: number;       // eco setpoint × 10
-  window_switch?: 0 | 1;  // open-window detection: 0=off, 1=on
+  window_switch?: 0 | 1;   // open-window detection
   derog_mode?: DerogationMode;
-  derog_time?: number;     // duration in minutes (boost) or days (vacation)
+  derog_time?: number;     // minutes (boost/presence) or days (vacation)
   lock_switch?: 0 | 1;
   timer_switch?: 0 | 1;
-  temp_offset?: number;    // probe calibration offset × 10, range -50..+50 (-5°C to +5°C)
-  temp_step?: number;      // temperature step per +/- button press: 5=0.5°C, 10=1°C
-  eco_responsible?: 0 | 1; // Pilote Pro only: limits Confort to 21°C (ADEME recommendation)
+  com_temp?: number;       // probe compensation 0..100; 50 = no offset, unit 0.1 °C (inferred)
+  temp_set_step?: 'off' | 'on'; // datapoint: off = 1 °C step, on = 0.5 °C step
+  cur_mode?: HeatzyMode;   // effective mode (read-only)
+  cur_signal?: HeatzyMode; // fil-pilote order currently sent to the heater (read-only)
+  heating_state?: 0 | 1;   // regulation is calling for heat (read-only; 'Heating_state' on the wire)
 }
 
 // Derogation / override modes

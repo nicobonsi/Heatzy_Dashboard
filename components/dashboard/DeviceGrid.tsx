@@ -1,6 +1,6 @@
 'use client';
 
-import { Device, HeatzyMode } from '@/types';
+import { Device, HeatzyMode, PiloteProAttrs } from '@/types';
 import { DeviceCard } from './DeviceCard';
 import { Spinner } from '@/components/ui/Spinner';
 
@@ -12,9 +12,10 @@ interface Props {
   onModeUpdate: (did: string, mode: HeatzyMode) => void;
   onNameUpdate: (did: string, name: string) => void;
   onOnlineUpdate?: (did: string, isOnline: boolean) => void;
+  onAttrsUpdate?: (did: string, proAttrs?: PiloteProAttrs, timerSwitch?: 0 | 1) => void;
 }
 
-export function DeviceGrid({ devices, loading, error, refreshKey, onModeUpdate, onNameUpdate, onOnlineUpdate }: Props) {
+export function DeviceGrid({ devices, loading, error, refreshKey, onModeUpdate, onNameUpdate, onOnlineUpdate, onAttrsUpdate }: Props) {
   if (loading) {
     return (
       <div className="flex items-center justify-center h-40 gap-3 text-gray-500">
@@ -53,6 +54,7 @@ export function DeviceGrid({ devices, loading, error, refreshKey, onModeUpdate, 
           onModeUpdate={onModeUpdate}
           onNameUpdate={onNameUpdate}
           onOnlineUpdate={onOnlineUpdate}
+          onAttrsUpdate={onAttrsUpdate}
         />
       ))}
     </div>

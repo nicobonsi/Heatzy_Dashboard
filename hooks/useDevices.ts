@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Device, GizwitsDevice, HeatzyMode, PiloteProAttrs, DerogationMode } from '@/types';
 import { api } from '@/lib/api/client';
 import { getDeviceNameOverride } from '@/lib/auth';
+import { parseAttrs } from '@/lib/attrs';
 
 function mapDevice(
   raw: GizwitsDevice,
@@ -24,46 +25,6 @@ function mapDevice(
     timerSwitch,
     proAttrs,
   };
-}
-
-/** WebSocket frames send switches as true/false, REST as 1/0. Normalise to 1/0. */
-function normalise(attr: Record<string, unknown>): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(attr)) out[k] = typeof v === 'boolean' ? (v ? 1 : 0) : v;
-  return out;
-}
-
-function extractAttrs(attr: Record<string, unknown>): {
-  mode: HeatzyMode | null;
-  proAttrs: PiloteProAttrs | undefined;
-  timerSwitch: 0 | 1 | undefined;
-} {
-  const mode = (attr.mode as HeatzyMode | undefined) ?? null;
-  const timerSwitch = attr.timer_switch as 0 | 1 | undefined;
-  const hasPro =
-    attr.cur_temp      !== undefined ||
-    attr.cft_temp      !== undefined ||
-    attr.eco_temp      !== undefined ||
-    attr.window_switch !== undefined ||
-    attr.derog_mode    !== undefined ||
-    attr.lock_switch   !== undefined;
-  const proAttrs: PiloteProAttrs | undefined = hasPro
-    ? {
-        cur_temp:      attr.cur_temp      as number | undefined,
-        cur_humi:      attr.cur_humi      as number | undefined,
-        cft_temp:      attr.cft_temp      as number | undefined,
-        eco_temp:      attr.eco_temp      as number | undefined,
-        window_switch: attr.window_switch as 0 | 1 | undefined,
-        derog_mode:    attr.derog_mode    as DerogationMode | undefined,
-        derog_time:    attr.derog_time    as number | undefined,
-        lock_switch:   attr.lock_switch   as 0 | 1 | undefined,
-        timer_switch:  attr.timer_switch  as 0 | 1 | undefined,
-        temp_offset:      attr.temp_offset      as number | undefined,
-        temp_step:        attr.temp_step        as number | undefined,
-        eco_responsible:  attr.eco_responsible  as 0 | 1 | undefined,
-      }
-    : undefined;
-  return { mode, proAttrs, timerSwitch };
 }
 
 export function useDevices() {
@@ -96,7 +57,7 @@ export function useDevices() {
           let timerSwitch = existing?.timerSwitch;
           if (result.status === 'fulfilled') {
             const attr = (result.value.attr ?? {}) as Record<string, unknown>;
-            const extracted = extractAttrs(normalise(attr));
+            const extracted = parseAttrs(attr);
             if (extracted.mode) currentMode = extracted.mode;
             if (extracted.proAttrs) proAttrs = extracted.proAttrs;
             if (extracted.timerSwitch !== undefined) timerSwitch = extracted.timerSwitch;
@@ -147,6 +108,15 @@ export function useDevices() {
     return () => { clearInterval(id); document.removeEventListener('visibilitychange', onVis); };
   }, [refreshOnline]);
 
+  /** Live attribute updates (temperature, lock, window…) from polling or WebSocket. */
+  const updateDeviceAttrs = useCallback((did: string, proAttrs?: PiloteProAttrs, timerSwitch?: 0 | 1) => {
+    setDevices((prev) => prev.map((d) => d.did !== did ? d : {
+      ...d,
+      proAttrs: proAttrs ? { ...d.proAttrs, ...proAttrs } : d.proAttrs,
+      timerSwitch: timerSwitch ?? d.timerSwitch,
+    }));
+  }, []);
+
   const updateDeviceOnline = useCallback((did: string, isOnline: boolean) => {
     setDevices((prev) => prev.map((d) => (d.did === did && d.isOnline !== isOnline ? { ...d, isOnline } : d)));
   }, []);
@@ -180,5 +150,5 @@ export function useDevices() {
     );
   }, []);
 
-  return { devices, loading, error, fetchDevices, refreshOnline, updateDeviceOnline, updateDeviceMode, updateDeviceName, updateDeviceStatus, updateDeviceTimerSwitch };
+  return { devices, loading, error, fetchDevices, refreshOnline, updateDeviceOnline, updateDeviceAttrs, updateDeviceMode, updateDeviceName, updateDeviceStatus, updateDeviceTimerSwitch };
 }

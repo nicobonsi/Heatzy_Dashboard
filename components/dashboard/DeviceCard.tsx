@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useCallback, useRef, useEffect } from 'react';
-import { Device, HeatzyMode, ProductType, getProductType } from '@/types';
+import { Device, HeatzyMode, PiloteProAttrs, ProductType, getProductType } from '@/types';
 import { StatusBadge } from '@/components/device/StatusBadge';
 import { PiloteProPanel } from '@/components/device/PiloteProPanel';
 import { PilotePanel } from '@/components/device/PilotePanel';
@@ -26,6 +26,7 @@ interface Props {
   onModeUpdate: (did: string, mode: HeatzyMode) => void;
   onNameUpdate: (did: string, name: string) => void;
   onOnlineUpdate?: (did: string, isOnline: boolean) => void;
+  onAttrsUpdate?: (did: string, proAttrs?: PiloteProAttrs, timerSwitch?: 0 | 1) => void;
 }
 
 const PRODUCT_BADGE: Record<ProductType, { bg: string; text: string; label: string }> = {
@@ -75,7 +76,7 @@ function initActivePlan(did: string, timerSwitch: 0 | 1 | undefined): ActivePlan
   return stored;
 }
 
-export function DeviceCard({ device, refreshKey, onModeUpdate, onNameUpdate, onOnlineUpdate }: Props) {
+export function DeviceCard({ device, refreshKey, onModeUpdate, onNameUpdate, onOnlineUpdate, onAttrsUpdate }: Props) {
   const productType = getProductType(device);
   const badge = PRODUCT_BADGE[productType];
 
@@ -135,7 +136,10 @@ export function DeviceCard({ device, refreshKey, onModeUpdate, onNameUpdate, onO
   }, [refreshKey, device.did]);
 
   const handleStatusUpdate = useCallback(
-    ({ mode, isOnline: online, timerSwitch, _source }: DeviceStatusUpdate) => {
+    ({ mode, isOnline: online, timerSwitch, proAttrs, _source }: DeviceStatusUpdate) => {
+      // Sensor readings and option switches: always apply (polls older than the
+      // last WebSocket push are already discarded in useDeviceStatus).
+      if (proAttrs || timerSwitch !== undefined) onAttrsUpdate?.(device.did, proAttrs, timerSwitch);
       if (online !== undefined) {
         setIsOnline(online);
         onOnlineUpdate?.(device.did, online);
@@ -181,7 +185,7 @@ export function DeviceCard({ device, refreshKey, onModeUpdate, onNameUpdate, onO
       setLocalMode(null);
       onModeUpdate(device.did, mode);
     },
-    [device.did, onModeUpdate, onOnlineUpdate, setActivePlan]
+    [device.did, onModeUpdate, onOnlineUpdate, onAttrsUpdate, setActivePlan]
   );
 
   const handleOnlineChange = useCallback((online: boolean) => {

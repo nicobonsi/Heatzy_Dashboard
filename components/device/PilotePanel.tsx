@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { Device, HeatzyMode, DerogationMode } from '@/types';
 import { ModeSelector } from './ModeSelector';
 import { api } from '@/lib/api/client';
@@ -53,6 +53,10 @@ export function PilotePanel({ device, pendingMode, onModeChange }: Props) {
 
   const [lockEnabled, setLockEnabled]   = useState(proAttrs.lock_switch === 1);
   const [togglingLock, setTogglingLock] = useState(false);
+  // Follow the device's reported lock state (WebSocket push / other apps)
+  useEffect(() => {
+    if (!togglingLock && device.proAttrs?.lock_switch !== undefined) setLockEnabled(device.proAttrs.lock_switch === 1);
+  }, [device.proAttrs?.lock_switch]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [boostDuration, setBoostDuration] = useState(60);
   const [vacationDays, setVacationDays]   = useState(7);
