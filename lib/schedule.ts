@@ -3,8 +3,11 @@ import { ScheduleMode, WeekSchedule } from '@/types';
 // ── Bit encoding ────────────────────────────────────────────────────────────
 // Official Heatzy OpenAPI format (pX_dataY):
 //   key  = p{day}_data{slot}   day=1-7 (Mon-Sun), slot=1-12 (00h-02h … 22h-24h)
-//   value = one byte encoding 4 × 30-min sub-slots (MSB first):
-//           bits [7:6] sub-slot 1, [5:4] sub-slot 2, [3:2] sub-slot 3, [1:0] sub-slot 4
+//   value = one byte encoding 4 × 30-min sub-slots, EARLIEST IN THE LOW BITS:
+//           bits [1:0] sub-slot 1, [3:2] sub-slot 2, [5:4] sub-slot 3, [7:6] sub-slot 4
+//   Heatzy API doc ("Heatzy - API Pilote / Pilote Pro"): "liés de droite à gauche, dans
+//   l'ordre chronologique"; worked example 01 01 00 00 = 80 → 00h00 confort, 00h30 confort,
+//   01h00 éco, 01h30 éco. Real device data agrees (contiguous blocks only decode this way).
 //           00 = Confort  01 = Éco  10 = Hors-Gel  11 = Arrêt (→ treated as Hors-Gel)
 
 const MODE_TO_BITS: Record<ScheduleMode, number> = {
@@ -23,7 +26,7 @@ const BITS_TO_MODE: Record<number, ScheduleMode> = {
 // ── Decode ───────────────────────────────────────────────────────────────────
 // Reads the flat attr object (as returned by GET /app/devdata/{did}/latest)
 // and returns a WeekSchedule[day 0-6][halfhour 0-47].
-// Each 2-hour API slot encodes 4 × 30-min sub-slots in one byte (MSB first).
+// Each 2-hour API slot encodes 4 × 30-min sub-slots in one byte (earliest sub-slot in the low bits).
 export function decodeWeekSchedule(attrs: Record<string, unknown>): WeekSchedule {
   return Array.from({ length: 7 }, (_, d) =>
     Array.from({ length: 12 }, (__, slot) => {
@@ -31,10 +34,10 @@ export function decodeWeekSchedule(attrs: Record<string, unknown>): WeekSchedule
       const byte = typeof attrs[key] === 'number' ? (attrs[key] as number) : 0;
       // Extract all 4 × 30-min sub-slots from the byte
       return [
-        BITS_TO_MODE[(byte >> 6) & 0b11] ?? 'eco',
-        BITS_TO_MODE[(byte >> 4) & 0b11] ?? 'eco',
-        BITS_TO_MODE[(byte >> 2) & 0b11] ?? 'eco',
         BITS_TO_MODE[byte        & 0b11] ?? 'eco',
+        BITS_TO_MODE[(byte >> 2) & 0b11] ?? 'eco',
+        BITS_TO_MODE[(byte >> 4) & 0b11] ?? 'eco',
+        BITS_TO_MODE[(byte >> 6) & 0b11] ?? 'eco',
       ] as ScheduleMode[];
     }).flat() // 12 slots × 4 sub-slots = 48 half-hours per day
   );
@@ -42,7 +45,7 @@ export function decodeWeekSchedule(attrs: Record<string, unknown>): WeekSchedule
 
 // ── Encode ───────────────────────────────────────────────────────────────────
 // Converts a WeekSchedule to the flat pX_dataY dict sent via POST /app/control/{did}.
-// Each byte packs 4 individual 30-min sub-slots (MSB first).
+// Each byte packs 4 individual 30-min sub-slots (earliest sub-slot in the low bits).
 export function encodeWeekSchedule(schedule: WeekSchedule): Record<string, number> {
   const result: Record<string, number> = {};
   for (let d = 0; d < 7; d++) {
@@ -52,7 +55,7 @@ export function encodeWeekSchedule(schedule: WeekSchedule): Record<string, numbe
       const b1 = MODE_TO_BITS[schedule[d][base + 1] ?? 'eco'] ?? 0b01;
       const b2 = MODE_TO_BITS[schedule[d][base + 2] ?? 'eco'] ?? 0b01;
       const b3 = MODE_TO_BITS[schedule[d][base + 3] ?? 'eco'] ?? 0b01;
-      result[`p${d + 1}_data${slot + 1}`] = (b0 << 6) | (b1 << 4) | (b2 << 2) | b3;
+      result[`p${d + 1}_data${slot + 1}`] = b0 | (b1 << 2) | (b2 << 4) | (b3 << 6);
     }
   }
   return result;

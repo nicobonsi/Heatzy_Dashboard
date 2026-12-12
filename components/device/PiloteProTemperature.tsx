@@ -5,8 +5,9 @@ import { Button } from '@/components/ui/Button';
 
 // TEMPERATURE_SCALE = 10  →  stored value = °C × 10
 const SCALE = 10;
-const MIN_TEMP = 7;   // °C
-const MAX_TEMP = 30;  // °C
+// Ranges from the Heatzy Pilote Pro API doc: Confort 15–30 °C, Éco 10–19 °C
+const CFT_MIN = 15, CFT_MAX = 30;
+const ECO_MIN = 10, ECO_MAX = 19;
 
 function toDisplay(raw: number | undefined): number {
   return raw !== undefined ? raw / SCALE : 0;
@@ -66,16 +67,16 @@ export function PiloteProTemperature({ cftTemp, ecoTemp, curTemp, curHumi, onSav
           label="Consigne Confort"
           color="text-orange-600"
           value={cft}
-          min={MIN_TEMP}
-          max={MAX_TEMP}
+          min={CFT_MIN}
+          max={CFT_MAX}
           onChange={setCft}
         />
         <TemperatureSlider
           label="Consigne Éco"
           color="text-emerald-600"
           value={eco}
-          min={MIN_TEMP}
-          max={cft - 1}
+          min={ECO_MIN}
+          max={Math.min(ECO_MAX, cft - 0.5)}
           onChange={setEco}
         />
       </div>
